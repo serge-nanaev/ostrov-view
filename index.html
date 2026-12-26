@@ -4,6 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive">
 <meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
 <title>3D-атлас квартиры</title>
 <style>
 body{background:#f7f6f1;color:#193e37;display:grid;place-items:center;min-height:96vh;font:17px/1.5 system-ui,sans-serif}
@@ -18,18 +19,29 @@ main{width:min(85vw,420px)}svg{color:#26776b}h1{font-size:clamp(28px,6vw,38px);l
 <script>
 (async () => {
   const status = document.querySelector('[role=status]');
-  const match = location.hash.match(/^#([A-Za-z0-9_-]{43})(?:\.[0-9]{1,2}(?:\.v1\.[A-Za-z0-9_-]{1,24000})?)?$/);
-  if (!match) {
+  function parseFragment(hash, pilot = false) {
+  const legacy = /^#([\w-]{43})(?:\.(\d{1,2})(?:\.v1\.([\w-]{1,24000}))?)?$/.exec(hash);
+  if (legacy) {
+    return {key: legacy[1], page: 'home', section: Number(legacy[2] ?? 0), snapshot: legacy[3] ?? ''};
+  }
+  if (!pilot) return null;
+  const match = /^#([\w-]{43})\.pilot\.([a-z][a-z0-9-]{0,63})(?:\.(v\d{1,3}(?:\.[\w-]{1,64}){6,16})(?:~([\w-]{1,24000}))?)?$/.exec(hash);
+  return match && {key: match[1], page: match[2], settings: match[3], snapshot: match[4] ?? '', section: 0};
+}
+  const fragment = location.hash;
+  const link = parseFragment(fragment, true);
+  if (!link) {
     status.textContent = 'Откройте полную ссылку от владельца, включая часть после знака #.';
     return;
   }
   try {
     const key = await crypto.subtle.importKey('jwk',
-      {kty:'oct', k:match[1], alg:'A256GCM'}, 'AES-GCM', false, ['decrypt']);
+      {kty:'oct', k:link.key, alg:'A256GCM'}, 'AES-GCM', false, ['decrypt']);
     const response = await fetch('./atlas.bin', {cache:'no-store'});
     if (!response.ok) throw new Error();
     const data = new Uint8Array(await response.arrayBuffer());
     const html = await crypto.subtle.decrypt({name:'AES-GCM', iv:data.subarray(0,12)}, key, data.subarray(12));
+    if (location.hash !== fragment) return location.reload();
     document.open();
     document.write(new TextDecoder().decode(html));
     document.close();
