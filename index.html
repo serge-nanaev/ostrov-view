@@ -18,7 +18,7 @@ main{width:min(85vw,420px)}svg{color:#26776b}h1{font-size:clamp(28px,6vw,38px);l
 <script>
 (async () => {
   const status = document.querySelector('[role=status]');
-  const match = location.hash.match(/^#([A-Za-z0-9_-]{43})(?:\.[0-9]{1,2})?$/);
+  const match = location.hash.match(/^#([A-Za-z0-9_-]{43})(?:\.[0-9]{1,2}(?:\.v1\.[A-Za-z0-9_-]{1,24000})?)?$/);
   if (!match) {
     status.textContent = 'Откройте полную ссылку от владельца, включая часть после знака #.';
     return;
