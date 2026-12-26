@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>3D-атлас квартиры</title>
+<style>
+body{background:#f7f6f1;color:#193e37;display:grid;place-items:center;min-height:96vh;font:17px/1.5 system-ui,sans-serif}
+main{width:min(85vw,420px)}svg{color:#26776b}h1{font-size:clamp(28px,6vw,38px);letter-spacing:-.04em;margin:16px 0 0}p{color:#455c55;margin:10px 0}
+</style>
+<main>
+<svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 35V13L24 2l20 11v22L24 46ZM4 13l20 11 20-11M24 24v22M14 18.5l20-11M34 18.5v11"/></svg>
+<h1>3D-атлас квартиры</h1>
+<p role="status">Открываем атлас…</p>
+<noscript>Для просмотра включите JavaScript.</noscript>
+</main>
+<script>
+(async () => {
+  const status = document.querySelector('[role=status]');
+  const match = location.hash.match(/^#([A-Za-z0-9_-]{43})(?:\.[0-9]{1,2})?$/);
+  if (!match) {
+    status.textContent = 'Откройте полную ссылку от владельца, включая часть после знака #.';
+    return;
+  }
+  try {
+    const key = await crypto.subtle.importKey('jwk',
+      {kty:'oct', k:match[1], alg:'A256GCM'}, 'AES-GCM', false, ['decrypt']);
+    const response = await fetch('./atlas.bin', {cache:'no-store'});
+    if (!response.ok) throw new Error();
+    const data = new Uint8Array(await response.arrayBuffer());
+    const html = await crypto.subtle.decrypt({name:'AES-GCM', iv:data.subarray(0,12)}, key, data.subarray(12));
+    document.open();
+    document.write(new TextDecoder().decode(html));
+    document.close();
+  } catch {
+    status.textContent = 'Не удалось открыть атлас. Проверьте соединение и полную ссылку или попросите новую у владельца.';
+  }
+})();
+</script>
+</html>
