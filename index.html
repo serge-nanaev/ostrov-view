@@ -93,7 +93,7 @@ button:focus-visible{outline:3px solid #26776b;outline-offset:3px}
     const header = response.headers.get('Content-Length');
     const length = /^\d+$/.test(header) ? Number(header) : 0;
     let total = (!encoding || encoding === 'identity') && Number.isSafeInteger(length) && length > 0 ? length : 0;
-    const packet = {"size":17166311,"iv":[130,174,52,255,135,23,103,9,53,17,142,168]};
+    const packet = {"size":17243804,"iv":[40,84,147,80,50,160,193,245,53,14,76,234]};
     const prefix = new Uint8Array(packet.iv.length);
     const reader = response.body.getReader();
     const chunks = [];
