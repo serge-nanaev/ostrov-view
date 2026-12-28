@@ -92,7 +92,9 @@ button:focus-visible{outline:3px solid #26776b;outline-offset:3px}
     const encoding = response.headers.get('Content-Encoding');
     const header = response.headers.get('Content-Length');
     const length = /^\d+$/.test(header) ? Number(header) : 0;
-    const total = (!encoding || encoding === 'identity') && Number.isSafeInteger(length) && length > 0 ? length : 0;
+    let total = (!encoding || encoding === 'identity') && Number.isSafeInteger(length) && length > 0 ? length : 0;
+    const packet = {"size":17166311,"iv":[130,174,52,255,135,23,103,9,53,17,142,168]};
+    const prefix = new Uint8Array(packet.iv.length);
     const reader = response.body.getReader();
     const chunks = [];
     let received = 0;
@@ -100,6 +102,13 @@ button:focus-visible{outline:3px solid #26776b;outline-offset:3px}
     while (true) {
       const {done, value} = await reader.read();
       if (done) break;
+      // При разных версиях в кеше размер сборки применим только к пакету с тем же IV.
+      if (!total && received < prefix.length) {
+        prefix.set(value.subarray(0, prefix.length - received), received);
+        if (received + value.length >= prefix.length && prefix.every((byte, i) => byte === packet.iv[i])) {
+          total = packet.size;
+        }
+      }
       chunks.push(value);
       received += value.byteLength;
       if (total && received > total) throw new Error();
