@@ -8,17 +8,42 @@
 <title>3D-атлас квартиры</title>
 <style>
 body{background:#f7f6f1;color:#193e37;display:grid;place-items:center;min-height:96vh;font:17px/1.5 system-ui,sans-serif}
-main{width:min(85vw,420px)}svg{color:#26776b}h1{font-size:clamp(28px,6vw,38px);letter-spacing:-.04em;margin:16px 0 0}p{color:#455c55;margin:10px 0}
+main{width:min(85vw,420px);font-variant-numeric:tabular-nums}
+svg{color:#26776b;display:block}
+h1{font-size:clamp(28px,6vw,38px);line-height:1.15;letter-spacing:-.04em;margin:20px 0 24px}
+p{color:#455c55;margin:0}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+#percent{white-space:nowrap;color:#20675c;font-weight:650}
+[role=progressbar]{background:#dce7e1;height:8px;border-radius:8px;margin:12px 0 8px;overflow:hidden}
+[role=progressbar]::before{content:"";display:block;height:100%;background:#26776b;border-radius:inherit;width:var(--width)}
+[role=progressbar]:not([aria-valuenow])::before{width:100%;background:repeating-linear-gradient(115deg,#51877b 0 6px,transparent 6px 12px)}
+#amount,#hint{font-size:15px}
+#hint:not(:empty){margin-top:20px}
+button{font:inherit;font-weight:600;background:#20675c;color:white;border:0;border-radius:12px;padding:11px 18px;margin-top:16px;cursor:pointer}
+button:hover{background:#193e37}
+button:focus-visible{outline:3px solid #26776b;outline-offset:3px}
 </style>
 <main>
 <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 35V13L24 2l20 11v22L24 46ZM4 13l20 11 20-11M24 24v22M14 18.5l20-11M34 18.5v11"/></svg>
 <h1>3D-атлас квартиры</h1>
-<p role="status">Открываем атлас…</p>
+<div class="row"><p role="status">Загружаем атлас…</p><span id="percent" aria-hidden="true"></span></div>
+<div id="transfer" hidden>
+  <div role="progressbar" aria-label="Загрузка атласа"></div>
+  <p id="amount"></p>
+</div>
+<p id="hint" aria-live="polite"></p>
+<button hidden>Повторить загрузку</button>
 <noscript>Для просмотра включите JavaScript.</noscript>
 </main>
 <script>
 (async () => {
   const status = document.querySelector('[role=status]');
+  const transfer = document.querySelector('#transfer');
+  const bar = document.querySelector('[role=progressbar]');
+  const percent = document.querySelector('#percent');
+  const amount = document.querySelector('#amount');
+  const hint = document.querySelector('#hint');
+  const retry = document.querySelector('button');
   function parseFragment(hash, pilot = false) {
   const legacy = /^#([\w-]{43})(?:\.(\d{1,2})(?:\.v1\.([\w-]{1,24000}))?)?$/.exec(hash);
   if (legacy) {
@@ -34,19 +59,115 @@ main{width:min(85vw,420px)}svg{color:#26776b}h1{font-size:clamp(28px,6vw,38px);l
     status.textContent = 'Откройте полную ссылку от владельца, включая часть после знака #.';
     return;
   }
+  const number = new Intl.NumberFormat('ru', {maximumFractionDigits:1});
+  function size(bytes) {
+    if (bytes < 1000) return bytes + ' Б';
+    if (bytes < 1000000) return number.format(bytes / 1000) + ' КБ';
+    return number.format(bytes / 1000000) + ' МБ';
+  }
+
+  function progress(received, total) {
+    let label = size(received);
+    if (total) {
+      label += ' из ' + size(total);
+      const ratio = received / total;
+      percent.textContent = Math.floor(ratio * 100) + ' %';
+      bar.style.setProperty('--width', ratio * 100 + '%');
+      bar.setAttribute('aria-valuemax', total);
+      bar.setAttribute('aria-valuenow', received);
+    } else {
+      percent.textContent = '';
+      bar.removeAttribute('aria-valuenow');
+      bar.removeAttribute('aria-valuemax');
+    }
+    amount.textContent = label;
+    bar.setAttribute('aria-valuetext', [percent.textContent, label].filter(Boolean).join(', '));
+  }
+
+  async function download(signal) {
+    const response = await fetch('./atlas.bin', {cache:'no-store', signal});
+    if (response.status !== 200) throw new Error();
+    if (!response.body?.getReader) return new Uint8Array(await response.arrayBuffer());
+    // Поток уже распакован браузером, Content-Length может описывать сжатые данные.
+    const encoding = response.headers.get('Content-Encoding');
+    const header = response.headers.get('Content-Length');
+    const length = /^\d+$/.test(header) ? Number(header) : 0;
+    const total = (!encoding || encoding === 'identity') && Number.isSafeInteger(length) && length > 0 ? length : 0;
+    const reader = response.body.getReader();
+    const chunks = [];
+    let received = 0;
+    progress(received, total);
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      received += value.byteLength;
+      if (total && received > total) throw new Error();
+      progress(received, total);
+    }
+    if (!received || (total && received !== total)) throw new Error();
+    const data = new Uint8Array(received);
+    let offset = 0;
+    for (const chunk of chunks) {
+      data.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return data;
+  }
+
+  function offerRetry(message, action) {
+    hint.textContent = message;
+    retry.hidden = false;
+    retry.onclick = () => {
+      retry.hidden = true;
+      hint.textContent = '';
+      action();
+    };
+  }
+
+  async function load() {
+    while (true) {
+      if (location.hash !== fragment) return location.reload();
+      const controller = new AbortController();
+      status.textContent = 'Загружаем атлас…';
+      transfer.hidden = false;
+      progress(0, 0);
+      const timer = setTimeout(() => {
+        offerRetry('Загрузка затянулась. Можно подождать или начать заново.', () => controller.abort());
+      }, 15000);
+      try {
+        return await download(controller.signal);
+      } catch {
+        if (controller.signal.aborted) continue;
+        controller.abort();
+      } finally {
+        clearTimeout(timer);
+        retry.hidden = true;
+        hint.textContent = '';
+      }
+      transfer.hidden = true;
+      percent.textContent = '';
+      status.textContent = 'Не удалось загрузить атлас.';
+      await new Promise(resolve => offerRetry('Проверьте подключение к интернету и попробуйте ещё раз.', resolve));
+    }
+  }
+
   try {
     const key = await crypto.subtle.importKey('jwk',
       {kty:'oct', k:link.key, alg:'A256GCM'}, 'AES-GCM', false, ['decrypt']);
-    const response = await fetch('./atlas.bin', {cache:'no-store'});
-    if (!response.ok) throw new Error();
-    const data = new Uint8Array(await response.arrayBuffer());
+    const data = await load();
+    if (!data) return;
+    status.textContent = 'Открываем атлас…';
+    progress(data.length, data.length);
     const html = await crypto.subtle.decrypt({name:'AES-GCM', iv:data.subarray(0,12)}, key, data.subarray(12));
     if (location.hash !== fragment) return location.reload();
     document.open();
     document.write(new TextDecoder().decode(html));
     document.close();
   } catch {
-    status.textContent = 'Не удалось открыть атлас. Проверьте соединение и полную ссылку или попросите новую у владельца.';
+    transfer.hidden = true;
+    percent.textContent = '';
+    status.textContent = 'Не удалось открыть атлас. Проверьте полную ссылку или попросите новую у владельца.';
   }
 })();
 </script>
