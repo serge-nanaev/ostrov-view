@@ -50,6 +50,8 @@ button:focus-visible{outline:3px solid #26776b;outline-offset:3px}
     return {key: legacy[1], page: 'home', section: Number(legacy[2] ?? 0), snapshot: legacy[3] ?? ''};
   }
   if (!pilot) return null;
+  const atlas = /^#([\w-]{43})\.atlas\?([a-zA-Z0-9_+.%=&*-]{1,4096})$/.exec(hash);
+  if (atlas) return {key: atlas[1], page: 'atlas', settings: atlas[2], snapshot: '', section: 0};
   const match = /^#([\w-]{43})\.pilot\.([a-z][a-z0-9-]{0,63})(?:\.(v\d{1,3}(?:\.[\w-]{1,64}){6,16})(?:~([\w-]{1,24000}))?)?$/.exec(hash);
   return match && {key: match[1], page: match[2], settings: match[3], snapshot: match[4] ?? '', section: 0};
 }
@@ -84,7 +86,7 @@ button:focus-visible{outline:3px solid #26776b;outline-offset:3px}
     bar.setAttribute('aria-valuetext', [percent.textContent, label].filter(Boolean).join(', '));
   }
 
-  const packet = {"size":3604865,"version":"d0fd107bd881e8098f80f094","digest":"266526fd339efaf1aeddbea654fac8002eae9bec8dd8206d6c2f7228fdc90e8f"};
+  const packet = {"size":3630739,"version":"5cbd20b167117568c43fc9f4","digest":"7c0743398072f1bf1522630f0b94bfe5708428569d58a5835415d5ce925f0752"};
   const hex = data => Array.from(data, b => b.toString(16).padStart(2,'0')).join('');
   const version = data => hex(data.subarray(0,12));
 
