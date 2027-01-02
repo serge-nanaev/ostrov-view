@@ -45,15 +45,33 @@ button:focus-visible{outline:3px solid #26776b;outline-offset:3px}
   const hint = document.querySelector('#hint');
   const retry = document.querySelector('button');
   function parseFragment(hash, pilot = false) {
-  const legacy = /^#([\w-]{43})(?:\.(\d{1,2})(?:\.v1\.([\w-]{1,24000}))?)?$/.exec(hash);
+  const section = /^#([\w-]{43})(?:\.(\d{1,2})(?:\.v1\.([\w-]{1,24000}))?)?$/;
+  const legacy = section.exec(hash);
   if (legacy) {
     return {key: legacy[1], page: 'home', section: Number(legacy[2] ?? 0), snapshot: legacy[3] ?? ''};
   }
   if (!pilot) return null;
-  const atlas = /^#([\w-]{43})\.atlas\?([a-zA-Z0-9_+.%=&*-]{1,4096}(?:&photo=[\w-]{1,24000})?|photo=[\w-]{1,24000})$/.exec(hash);
-  if (atlas) return {key: atlas[1], page: 'atlas', settings: atlas[2], snapshot: '', section: 0};
-  const match = /^#([\w-]{43})\.pilot\.([a-z][a-z0-9-]{0,63})(?:\.(v\d{1,3}(?:\.[\w-]{1,64}){6,16})(?:~([\w-]{1,24000}))?)?$/.exec(hash);
-  return match && {key: match[1], page: match[2], settings: match[3], snapshot: match[4] ?? '', section: 0};
+  const trial = /^#([\w-]{43})\.pilot\.([a-z][a-z0-9-]{0,63})(?:\.(v\d{1,3}(?:\.[\w-]{1,64}){6,16})(?:~([\w-]{1,24000}))?)?$/;
+  const match = trial.exec(hash);
+  if (match) return {key: match[1], page: match[2], settings: match[3], snapshot: match[4] ?? '', section: 0};
+
+  const atlas = /^#([\w-]{43})\.atlas\?([a-zA-Z0-9_+.%=&*~-]{1,54000})$/.exec(hash);
+  if (!atlas) return null;
+  const [, key, settings] = atlas;
+  const params = new URLSearchParams(settings);
+  const fit = params.get('fit');
+  if (fit !== null) {
+    const saved = '#' + key + fit;
+    if (!fit || params.getAll('fit').length !== 1 || !(section.test(saved) || trial.test(saved))) return null;
+    params.delete('fit');
+  }
+  const photo = params.get('photo');
+  if (photo !== null) {
+    if (params.getAll('photo').length !== 1 || !/^[\w-]{1,24000}$/.test(photo)) return null;
+    params.delete('photo');
+  }
+  if (params.toString().length > 4096) return null;
+  return {key, page: 'atlas', settings, snapshot: '', section: 0};
 }
   const fragment = location.hash;
   const link = parseFragment(fragment, true);
@@ -86,7 +104,7 @@ button:focus-visible{outline:3px solid #26776b;outline-offset:3px}
     bar.setAttribute('aria-valuetext', [percent.textContent, label].filter(Boolean).join(', '));
   }
 
-  const packet = {"size":3714855,"version":"b3c525caeb59ecb85517e4c3","digest":"4ec547ca4320640e3fa94971df9e0cd826f044a5fe547eebe992a102e2a8f0ce"};
+  const packet = {"size":3716141,"version":"e18c2a4fb477d7168e253f75","digest":"6548658c8396d6d685febe3e5befbb68d56595d40184748d028714231f1d1be1"};
   const hex = data => Array.from(data, b => b.toString(16).padStart(2,'0')).join('');
   const version = data => hex(data.subarray(0,12));
 
